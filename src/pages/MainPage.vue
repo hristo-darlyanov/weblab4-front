@@ -24,6 +24,10 @@
         </div>
 
         <div class="err">{{ error }}</div>
+        <div class="credits" v-if="credits">
+          Кредиты сегодня: <b>{{ credits.remaining }}</b> / {{ credits.baseLimit + credits.extra }}
+          (использовано {{ credits.used }})
+        </div>
         <button class="btn" @click="submit">Отправить</button>
       </section>
 
@@ -38,6 +42,13 @@
         <div class="topline">
           <h2 style="margin:0;">Результаты</h2>
           <button class="btn secondary" @click="logout">Выйти</button>
+          <button class="btn secondary" @click="goToPremium">Premium</button>
+          <button
+              class="btn secondary"
+              @click="goToLounge"
+          >
+            Premium Lounge
+          </button>
         </div>
 
         <div class="tablewrap">
@@ -82,9 +93,20 @@ const yStr = ref('')
 const error = ref('')
 const results = ref([])
 const scale = ref(null)
+const me = ref(null)
 
 const canvas = ref(null)
 const domainMax = 5
+
+const credits = ref(null)
+
+async function refreshCredits() {
+  try {
+    credits.value = await api.status()
+  } catch {
+    credits.value = null
+  }
+}
 
 function parseLocaleFloat(s) {
   const n = parseFloat(String(s ?? '').trim().replace(',', '.'))
@@ -100,6 +122,7 @@ function validate() {
 
 async function load() {
   results.value = await api.results()
+  await refreshCredits()
   await nextTick()
   drawAll()
 }
@@ -108,12 +131,14 @@ async function submit() {
   error.value = ''
   const msg = validate()
   if (msg) { error.value = msg; return }
+
   const y = parseLocaleFloat(yStr.value)
   try {
     await api.check(x.value, y, r.value)
     await load()
   } catch (e) {
-    error.value = 'Ошибка отправки данных'
+    error.value = e?.message || 'Ошибка отправки данных'
+    await refreshCredits()
   }
 }
 
@@ -125,6 +150,10 @@ function setR(v) {
 async function logout() {
   clearToken()
   router.push('/')
+}
+
+function goToPremium() {
+  router.push('/premium')
 }
 
 function recalcCanvas() {
@@ -323,23 +352,30 @@ async function onCanvasClick(ev) {
   try {
     await api.check(Number(xx.toFixed(2)), Number(yy.toFixed(2)), r.value)
     await load()
-  } catch {
-    error.value = 'Ошибка отправки клика'
+  } catch (e) {
+    error.value = e?.message || 'Ошибка отправки клика'
+    await refreshCredits()
   }
+}
+
+function goToLounge() {
+  router.push('/premium-lounge')
 }
 
 onMounted(async () => {
   try {
-    await api.me()
+    me.value = await api.me()
   } catch {
     router.push('/')
     return
   }
+  await refreshCredits()
   await load()
   recalcCanvas()
   drawAll()
   window.addEventListener('resize', onResize)
 })
+
 
 watch(r, () => nextTick(drawAll))
 </script>
